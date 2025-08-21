@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import axios from "axios";
-import { API_URL } from '../../api';
+import { API_URL } from "../../api";
+import { AcademyContext } from "../../App";
 
 function SubjectManager({ onSelectSubject, selectedSubject }) {
+  const academy = useContext(AcademyContext);
   const [subjects, setSubjects] = useState([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -16,44 +18,58 @@ function SubjectManager({ onSelectSubject, selectedSubject }) {
 
   // 과목 불러오기
   useEffect(() => {
-    fetchSubjects();
+    if (academy?._id) {
+      fetchSubjects();
+    }
     // eslint-disable-next-line
-  }, []);
+  }, [academy]);
 
   const fetchSubjects = async () => {
-    const res = await axios.get(`${API_URL}/api/subjects`);
-    setSubjects(res.data);
-    setPage(1); // 리스트 리셋시 1페이지
+    try {
+      const res = await axios.get(`${API_URL}/api/subjects/${academy._id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setSubjects(res.data);
+      setPage(1); // 리스트 리셋시 1페이지
+    } catch (err) {
+      console.error(err);
+      alert("과목 불러오기 실패");
+    }
   };
 
   // 과목 추가/수정
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (editingId) {
-      await axios.put(
-        `${API_URL}/api/subjects/${editingId}`,
-        { name, description },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (
-        onSelectSubject &&
-        selectedSubject &&
-        selectedSubject._id === editingId
-      ) {
-        const updated = { ...selectedSubject, name, description };
-        onSelectSubject(updated);
+    try {
+      if (editingId) {
+        await axios.put(
+          `${API_URL}/api/subjects/${academy._id}/${editingId}`,
+          { name, description },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (
+          onSelectSubject &&
+          selectedSubject &&
+          selectedSubject._id === editingId
+        ) {
+          const updated = { ...selectedSubject, name, description };
+          onSelectSubject(updated);
+        }
+      } else {
+        await axios.post(
+          `${API_URL}/api/subjects/${academy._id}`,
+          { name, description },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
       }
-    } else {
-      await axios.post(
-        `${API_URL}/api/subjects`,
-        { name, description },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      setName("");
+      setDescription("");
+      setEditingId(null);
+      fetchSubjects();
+    } catch (err) {
+      console.error(err);
+      alert("과목 저장 실패");
     }
-    setName("");
-    setDescription("");
-    setEditingId(null);
-    fetchSubjects();
   };
 
   // 수정모드 진입
@@ -66,12 +82,17 @@ function SubjectManager({ onSelectSubject, selectedSubject }) {
   // 삭제
   const handleDelete = async (id) => {
     if (!window.confirm("정말 삭제하시겠습니까?")) return;
-    await axios.delete(`${API_URL}/api/subjects/${id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    fetchSubjects();
-    if (onSelectSubject && selectedSubject?._id === id) {
-      onSelectSubject(null);
+    try {
+      await axios.delete(`${API_URL}/api/subjects/${academy._id}/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchSubjects();
+      if (onSelectSubject && selectedSubject?._id === id) {
+        onSelectSubject(null);
+      }
+    } catch (err) {
+      console.error(err);
+      alert("삭제 실패");
     }
   };
 
@@ -253,7 +274,7 @@ function SubjectManager({ onSelectSubject, selectedSubject }) {
                 background: i + 1 === page ? "#226ad6" : "#eee",
                 color: i + 1 === page ? "#fff" : "#444",
                 fontWeight: 700,
-                cursor: "pointer"
+                cursor: "pointer",
               }}
             >
               {i + 1}

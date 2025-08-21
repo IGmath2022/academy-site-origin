@@ -7,6 +7,11 @@ const studentProgressSchema = new Schema({
   date: { type: String, required: true },
   memo: { type: String },
   // checked: { type: Boolean, default: false } // 필요시 추가
-});
+  academyId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Academy',
+    required: true
+  }
+}, { timestamps: true });
 
 module.exports = mongoose.model('StudentProgress', studentProgressSchema);

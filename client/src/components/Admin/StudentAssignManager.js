@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import axios from "axios";
-import { API_URL } from '../../api';
+import { API_URL } from "../../api";
+import { AcademyContext } from "../../App";
 
 function StudentAssignManager({ chapterList }) {
+  const academy = useContext(AcademyContext);
   const [students, setStudents] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [assigned, setAssigned] = useState([]);
@@ -10,42 +12,56 @@ function StudentAssignManager({ chapterList }) {
 
   const token = localStorage.getItem("token");
 
+  // 학생 목록 불러오기
   useEffect(() => {
-    fetchStudents();
+    if (academy?._id) fetchStudents();
     // eslint-disable-next-line
-  }, []);
+  }, [academy]);
 
+  // 선택 학생 배정 불러오기
   useEffect(() => {
-    if (selectedStudent) fetchAssigned();
+    if (selectedStudent && academy?._id) fetchAssigned();
     // eslint-disable-next-line
-  }, [selectedStudent, refresh]);
+  }, [selectedStudent, refresh, academy]);
 
   const fetchStudents = async () => {
-    const res = await axios.get(`${API_URL}/api/users?role=student`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    setStudents(res.data);
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/users/${academy._id}?role=student`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setStudents(res.data);
+    } catch (err) {
+      console.error(err);
+      alert("학생 불러오기 실패");
+    }
   };
 
-  // 핵심: chapterId가 객체이든 문자열이든 무조건 id만 배열에 담는다!
   const fetchAssigned = async () => {
-    const res = await axios.get(`${API_URL}/api/assignments`, {
-      params: { userId: selectedStudent._id },
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    setAssigned(
-      res.data.map(a => String(a.chapterId?._id || a.chapterId))
-    );
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/assignments/${academy._id}`,
+        {
+          params: { userId: selectedStudent._id },
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      setAssigned(res.data.map((a) => String(a.chapterId?._id || a.chapterId)));
+    } catch (err) {
+      console.error(err);
+      alert("할당 정보 불러오기 실패");
+    }
   };
 
   // 강의 할당
   const handleAssign = async (chapterId) => {
     try {
-      await axios.post(`${API_URL}/api/assignments`,
+      await axios.post(
+        `${API_URL}/api/assignments/${academy._id}`,
         { userId: selectedStudent._id, chapterId },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      setRefresh(r => !r);
+      setRefresh((r) => !r);
     } catch (e) {
       if (e.response?.status === 409) {
         alert("이미 할당된 강의입니다.");
@@ -57,18 +73,27 @@ function StudentAssignManager({ chapterList }) {
 
   // 할당 해제
   const handleUnassign = async (chapterId) => {
-    const res = await axios.get(`${API_URL}/api/assignments`, {
-      params: { userId: selectedStudent._id },
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    const found = res.data.find(a => 
-      String(a.chapterId?._id || a.chapterId) === String(chapterId)
-    );
-    if (found) {
-      await axios.delete(`${API_URL}/api/assignments/${found._id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setRefresh(r => !r);
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/assignments/${academy._id}`,
+        {
+          params: { userId: selectedStudent._id },
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const found = res.data.find(
+        (a) => String(a.chapterId?._id || a.chapterId) === String(chapterId)
+      );
+      if (found) {
+        await axios.delete(
+          `${API_URL}/api/assignments/${academy._id}/${found._id}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        setRefresh((r) => !r);
+      }
+    } catch (err) {
+      console.error(err);
+      alert("할당 해제 실패");
     }
   };
 
@@ -87,12 +112,14 @@ function StudentAssignManager({ chapterList }) {
         marginBottom: 22,
       }}
     >
-      <h4 style={{ marginTop: 0, marginBottom: 17, fontSize: 17 }}>학생별 강의 할당</h4>
+      <h4 style={{ marginTop: 0, marginBottom: 17, fontSize: 17 }}>
+        학생별 강의 할당
+      </h4>
       <div style={{ marginBottom: 14 }}>
         <select
           value={selectedStudent?._id || ""}
-          onChange={e => {
-            const stu = students.find(s => String(s._id) === e.target.value);
+          onChange={(e) => {
+            const stu = students.find((s) => String(s._id) === e.target.value);
             setSelectedStudent(stu);
           }}
           style={{
@@ -101,18 +128,20 @@ function StudentAssignManager({ chapterList }) {
             padding: "11px 10px",
             fontSize: 15,
             borderRadius: 8,
-            border: "1px solid #ddd"
+            border: "1px solid #ddd",
           }}
         >
           <option value="">학생 선택</option>
-          {students.map(s =>
-            <option key={s._id} value={s._id}>{s.name} ({s.email})</option>
-          )}
+          {students.map((s) => (
+            <option key={s._id} value={s._id}>
+              {s.name} ({s.email})
+            </option>
+          ))}
         </select>
       </div>
       {selectedStudent && (
         <ul style={{ padding: 0, listStyle: "none", margin: 0 }}>
-          {chapterList.map(c => (
+          {chapterList.map((c) => (
             <li
               key={c._id}
               style={{
@@ -121,50 +150,48 @@ function StudentAssignManager({ chapterList }) {
                 borderBottom: "1px solid #eaeaea",
                 display: "flex",
                 alignItems: "center",
-                flexWrap: "wrap"
+                flexWrap: "wrap",
               }}
             >
               <b style={{ fontSize: 15 }}>{c.name}</b>
               <span style={{ color: "#888", marginLeft: 7, fontSize: 14 }}>
                 {c.description}
               </span>
-              {assigned.includes(String(c._id))
-                ? (
-                  <button
-                    style={{
-                      marginLeft: "auto",
-                      padding: "7px 14px",
-                      fontSize: 14,
-                      borderRadius: 7,
-                      border: "none",
-                      background: "#fae5e5",
-                      color: "#c22",
-                      cursor: "pointer",
-                      fontWeight: 600,
-                    }}
-                    onClick={() => handleUnassign(c._id)}
-                  >
-                    할당 해제
-                  </button>
-                )
-                : (
-                  <button
-                    style={{
-                      marginLeft: "auto",
-                      padding: "7px 14px",
-                      fontSize: 14,
-                      borderRadius: 7,
-                      border: "none",
-                      background: "#e9f3ff",
-                      color: "#226ad6",
-                      cursor: "pointer",
-                      fontWeight: 600,
-                    }}
-                    onClick={() => handleAssign(c._id)}
-                  >
-                    할당
-                  </button>
-                )}
+              {assigned.includes(String(c._id)) ? (
+                <button
+                  style={{
+                    marginLeft: "auto",
+                    padding: "7px 14px",
+                    fontSize: 14,
+                    borderRadius: 7,
+                    border: "none",
+                    background: "#fae5e5",
+                    color: "#c22",
+                    cursor: "pointer",
+                    fontWeight: 600,
+                  }}
+                  onClick={() => handleUnassign(c._id)}
+                >
+                  할당 해제
+                </button>
+              ) : (
+                <button
+                  style={{
+                    marginLeft: "auto",
+                    padding: "7px 14px",
+                    fontSize: 14,
+                    borderRadius: 7,
+                    border: "none",
+                    background: "#e9f3ff",
+                    color: "#226ad6",
+                    cursor: "pointer",
+                    fontWeight: 600,
+                  }}
+                  onClick={() => handleAssign(c._id)}
+                >
+                  할당
+                </button>
+              )}
             </li>
           ))}
         </ul>

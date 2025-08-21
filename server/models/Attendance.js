@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+
 const AttendanceSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   date: { type: String, required: true }, // YYYY-MM-DD
@@ -6,5 +7,11 @@ const AttendanceSchema = new mongoose.Schema({
   time: { type: String, required: true }, // HH:mm:ss
   auto: { type: Boolean, default: false }, // 자동 하원 여부
   notified: { type: Boolean, default: false }, // 알림톡 전송 여부
-});
+  academyId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Academy',
+    required: true
+  }
+}, { timestamps: true });
+
 module.exports = mongoose.model('Attendance', AttendanceSchema);

@@ -1,31 +1,38 @@
-import React, { useEffect, useState } from "react"; 
+import React, { useEffect, useState, useContext } from "react";
 import Calendar from "react-calendar"; // npm install react-calendar
 import "react-calendar/dist/Calendar.css";
 import axios from "axios";
-import { API_URL } from '../../api';
+import { API_URL } from "../../api";
+import { AcademyContext } from "../../App";
 
 function StudentProgressCalendar({ userId, chapters = [] }) {
+  const academy = useContext(AcademyContext);
   const [progressList, setProgressList] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !academy?._id) return;
     const token = localStorage.getItem("token");
     axios
-      .get(`${API_URL}/api/progress?userId=${userId}`, {
+      .get(`${API_URL}/api/progress/${academy._id}?userId=${userId}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-      .then((res) => setProgressList(res.data));
-  }, [userId]);
+      .then((res) => setProgressList(res.data))
+      .catch((err) => {
+        console.error(err);
+        alert("진도 불러오기 실패");
+      });
+  }, [userId, academy]);
 
   // 날짜별 진도
   function progressOnDate(date) {
     const ymd = date.toISOString().slice(0, 10);
     return progressList.filter((p) => p.date === ymd);
   }
-  // 챕터명
-  const getChapterName = id =>
-    chapters.find(c => c._id === id)?.name || id;
+
+  // 챕터명 찾기
+  const getChapterName = (id) =>
+    chapters.find((c) => c._id === id)?.name || id;
 
   return (
     <div style={{ margin: "18px 0" }}>

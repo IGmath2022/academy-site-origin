@@ -1,33 +1,42 @@
-import React, { useEffect, useState } from "react";
-import axios from "axios";
-import { API_URL } from '../../api';
+import React, { useContext, useState } from "react";
+import api from "../../api";
+import { AcademyContext } from "../../App";
 
 function BlogSettingSwitch() {
-  const [show, setShow] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const academy = useContext(AcademyContext);
+  const [show, setShow] = useState(academy?.settings?.blog || false);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    axios.get(`${API_URL}/api/settings/blog_show`)
-      .then(res => setShow(res.data.show))
-      .finally(() => setLoading(false));
-  }, []);
+  if (!academy) return <div>학원 정보를 불러오는 중...</div>;
 
   const handleChange = async (e) => {
-    setShow(e.target.checked);
-    const token = localStorage.getItem("token");
-    await axios.post(`${API_URL}/api/settings/blog_show`, 
-      { show: e.target.checked }, 
-      {
-        headers: { Authorization: `Bearer ${token}` }
-      }
-    );
+    const checked = e.target.checked;
+    setShow(checked);
+
+    try {
+      setLoading(true);
+      await api.put(`/academy/${academy._id}/settings`, {
+        settings: { ...academy.settings, blog: checked }
+      });
+      alert("블로그 설정이 변경되었습니다.");
+    } catch (err) {
+      console.error(err);
+      alert("설정 변경 실패");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (loading) return <span>로딩 중...</span>;
   return (
     <div style={{ margin: "18px 0" }}>
       <label style={{ fontWeight: 700 }}>
-        <input type="checkbox" checked={show} onChange={handleChange} style={{ marginRight: 8 }} />
+        <input
+          type="checkbox"
+          checked={show}
+          disabled={loading}
+          onChange={handleChange}
+          style={{ marginRight: 8 }}
+        />
         네이버 블로그 새글 홈페이지에 노출
       </label>
     </div>

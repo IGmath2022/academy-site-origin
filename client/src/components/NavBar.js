@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AcademyContext } from "../App";
 
 function NavBar() {
   const [role, setRole] = useState(() => localStorage.getItem("role"));
   const location = useLocation();
   const navigate = useNavigate();
+  const academy = useContext(AcademyContext);
 
   // localStorage의 role이 바뀌면 state 동기화
   useEffect(() => {
@@ -28,6 +30,8 @@ function NavBar() {
     navigate("/login");
   };
 
+  const settings = academy?.settings || {};
+
   return (
     <nav style={{
       display: "flex", flexWrap: "wrap", justifyContent: "space-between",
@@ -39,11 +43,20 @@ function NavBar() {
       }}>
         <Link style={{
           color: "white", fontWeight: "bold", fontSize: 20, textDecoration: "none"
-        }} to="/">IG수학학원</Link>
+        }} to="/">{academy?.name || "학원"}</Link>
+
         <Link style={{ color: "white", textDecoration: "none" }} to="/news">공지사항</Link>
         <Link to="/contact" style={{ color: "#fff", textDecoration: "none" }}>상담문의</Link>
-        <Link to="/blog" style={{ color: "#fff", textDecoration: "none" }}>블로그최신글</Link>
-        <Link style={{ color: "white", textDecoration: "none" }} to="/materials">자료실</Link>
+
+        {/* 블로그 기능 토글 */}
+        {settings.blog && (
+          <Link to="/blog" style={{ color: "#fff", textDecoration: "none" }}>블로그최신글</Link>
+        )}
+
+        {/* 자료실 기능 토글 */}
+        {settings.materials && (
+          <Link style={{ color: "white", textDecoration: "none" }} to="/materials">자료실</Link>
+        )}
       </div>
       <div style={{
         display: "flex", gap: 8, alignItems: "center", marginTop: 8
@@ -75,22 +88,28 @@ function NavBar() {
             <Link style={{ color: "white", textDecoration: "none" }} to="/register">회원가입</Link>
           </>
         )}
-        <a
-          href="https://blog.naver.com/igmath2022"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            color: "white",
-            background: "#03c75a",
-            borderRadius: 12,
-            padding: "3px 12px",
-            fontWeight: "bold",
-            textDecoration: "none",
-            marginLeft: 8
-          }}
-        >
-          네이버블로그
-        </a>
+
+        {/* 네이버 블로그 버튼 (토글 가능) */}
+        {settings.blog && (
+          <a
+            href="https://blog.naver.com/igmath2022"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: "white",
+              background: "#03c75a",
+              borderRadius: 12,
+              padding: "3px 12px",
+              fontWeight: "bold",
+              textDecoration: "none",
+              marginLeft: 8
+            }}
+          >
+            네이버블로그
+          </a>
+        )}
+
+        {/* 유튜브 버튼 (고정) */}
         <a
           href="https://www.youtube.com/@%EC%86%A1%EC%9D%B8%EA%B7%9C-m1r"
           target="_blank"
@@ -107,22 +126,26 @@ function NavBar() {
         >
           유튜브
         </a>
-        <a
-          href="https://pf.kakao.com/_dSHvxj"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            color: "white",
-            background: "#FEE500",
-            borderRadius: 12,
-            padding: "3px 12px",
-            fontWeight: "bold",
-            textDecoration: "none",
-            marginLeft: 8
-          }}
-        >
-          카카오문의
-        </a>
+
+        {/* 카카오 상담 토글 */}
+        {settings.kakao && (
+          <a
+            href="https://pf.kakao.com/_dSHvxj"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: "white",
+              background: "#FEE500",
+              borderRadius: 12,
+              padding: "3px 12px",
+              fontWeight: "bold",
+              textDecoration: "none",
+              marginLeft: 8
+            }}
+          >
+            카카오문의
+          </a>
+        )}
       </div>
     </nav>
   );

@@ -6,7 +6,7 @@ const { isAuthenticated, isAdmin } = require('../middleware/auth');
 
 // 내 정보 조회 (schoolId는 학교 객체로 내려감)
 router.get('/me', isAuthenticated, async (req, res) => {
-  const user = await User.findById(req.user.id)
+  const user = await User.findOne({ _id: req.user.id, academyId: req.user.academyId })
     .populate({
       path: 'schoolId',
       populate: {
@@ -18,27 +18,28 @@ router.get('/me', isAuthenticated, async (req, res) => {
   res.json(user);
 });
 
-// 학생/유저 리스트 (schoolId → string, schoolName 추가 변환)
+// 학생/유저 리스트
 router.get('/', isAdmin, async (req, res) => {
-  const where = {};
+  const where = { academyId: req.user.academyId };
   if (req.query.role) where.role = req.query.role;
   if (req.query.active === "false") where.active = false;
   else if (req.query.active === "true") where.active = true;
   else if (!("active" in req.query)) where.active = true;
-  
+
   const users = await User.find(where).populate('schoolId').lean();
   const patched = users.map(u => ({
     ...u,
     schoolId: u.schoolId ? u.schoolId._id.toString() : "",
     schoolName: u.schoolId ? u.schoolId.name : "",
-    parentPhone: u.parentPhone || "" // ★ 리스트에 parentPhone 보장
+    parentPhone: u.parentPhone || ""
   }));
   res.json(patched);
 });
 
-// 학생/유저 단일 조회 (schoolId → string, schoolName 추가 변환)
+// 학생/유저 단일 조회
 router.get('/:id', isAdmin, async (req, res) => {
-  const user = await User.findById(req.params.id).populate('schoolId').lean();
+  const user = await User.findOne({ _id: req.params.id, academyId: req.user.academyId })
+    .populate('schoolId').lean();
   if (!user) return res.status(404).json({ message: '유저 없음' });
   user.schoolId = user.schoolId ? user.schoolId._id.toString() : "";
   user.schoolName = user.schoolId ? user.schoolId.name : "";
@@ -49,17 +50,19 @@ router.get('/:id', isAdmin, async (req, res) => {
 // 수정
 router.put('/:id', isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const user = await User.findOne({ _id: req.params.id, academyId: req.user.academyId });
     if (!user) return res.status(404).json({ message: "사용자 없음" });
+
     const { name, email, schoolId, parentPhone } = req.body;
     if (schoolId) {
-      const school = await School.findById(schoolId);
+      const school = await School.findOne({ _id: schoolId, academyId: req.user.academyId });
       if (!school) return res.status(400).json({ message: "해당 학교 없음" });
       user.schoolId = schoolId;
     }
     if (name) user.name = name;
     if (email) user.email = email;
-    if (parentPhone !== undefined) user.parentPhone = parentPhone; // ★ 추가/수정
+    if (parentPhone !== undefined) user.parentPhone = parentPhone;
+
     await user.save();
     res.json(user);
   } catch (e) {
@@ -71,9 +74,9 @@ router.put('/:id', isAdmin, async (req, res) => {
 // 삭제
 router.delete('/:id', isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const user = await User.findOne({ _id: req.params.id, academyId: req.user.academyId });
     if (!user) return res.status(404).json({ message: "유저 없음" });
-    await User.deleteOne({ _id: req.params.id });
+    await User.deleteOne({ _id: req.params.id, academyId: req.user.academyId });
     res.json({ message: "삭제 완료" });
   } catch (e) {
     res.status(500).json({ message: "삭제 실패", error: String(e) });
@@ -83,7 +86,7 @@ router.delete('/:id', isAdmin, async (req, res) => {
 // 활성/비활성
 router.patch('/:id/active', isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const user = await User.findOne({ _id: req.params.id, academyId: req.user.academyId });
     if (!user) return res.status(404).json({ message: "유저 없음" });
     user.active = !!req.body.active;
     await user.save();

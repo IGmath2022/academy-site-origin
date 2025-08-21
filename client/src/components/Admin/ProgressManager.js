@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import axios from "axios";
-import { API_URL } from '../../api';
+import { API_URL } from "../../api";
+import { AcademyContext } from "../../App";
 
-// 학생+강의+날짜별 진도 리스트
+// 학생+강의+날짜별 진도 리스트 (학원별)
 function ProgressManager() {
+  const academy = useContext(AcademyContext);
   const [progressList, setProgressList] = useState([]);
   const [students, setStudents] = useState([]);
   const [chapters, setChapters] = useState([]);
@@ -14,28 +16,42 @@ function ProgressManager() {
   const pageSize = 5;
 
   useEffect(() => {
+    if (!academy?._id) return;
+
     async function fetchAll() {
       setLoading(true);
       const token = localStorage.getItem("token");
-      const [progressRes, userRes, chapterRes] = await Promise.all([
-        axios.get(`${API_URL}/api/progress`, { headers: { Authorization: `Bearer ${token}` } }),
-        axios.get(`${API_URL}/api/users?role=student`, { headers: { Authorization: `Bearer ${token}` } }),
-        axios.get(`${API_URL}/api/chapters`, { headers: { Authorization: `Bearer ${token}` } }),
-      ]);
-      setProgressList(progressRes.data);
-      setStudents(userRes.data);
-      setChapters(chapterRes.data);
-      setLoading(false);
-      setPage(1); // 데이터 새로고침 시 1페이지
+      try {
+        const [progressRes, userRes, chapterRes] = await Promise.all([
+          axios.get(`${API_URL}/api/progress/${academy._id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          }),
+          axios.get(`${API_URL}/api/users/${academy._id}?role=student`, {
+            headers: { Authorization: `Bearer ${token}` }
+          }),
+          axios.get(`${API_URL}/api/chapters/${academy._id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          }),
+        ]);
+        setProgressList(progressRes.data);
+        setStudents(userRes.data);
+        setChapters(chapterRes.data);
+        setPage(1);
+      } catch (err) {
+        console.error(err);
+        alert("진도 데이터를 불러오지 못했습니다.");
+      } finally {
+        setLoading(false);
+      }
     }
     fetchAll();
-  }, []);
+  }, [academy]);
 
-  // 학생/단원 이름 매칭 (Mongoose는 ._id)
-  const getStudentName = userId =>
-    students.find(u => (u._id || u.id) === userId)?.name || userId;
-  const getChapterName = chapterId =>
-    chapters.find(c => (c._id || c.id) === chapterId)?.name || chapterId;
+  // 학생/단원 이름 매칭
+  const getStudentName = (userId) =>
+    students.find((u) => (u._id || u.id) === userId)?.name || userId;
+  const getChapterName = (chapterId) =>
+    chapters.find((c) => (c._id || c.id) === chapterId)?.name || chapterId;
 
   // 페이지네이션 계산
   const totalPages = Math.ceil(progressList.length / pageSize);
@@ -59,65 +75,65 @@ function ProgressManager() {
         <div style={{ color: "#888" }}>불러오는 중...</div>
       ) : (
         <>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ background: "#f3f4f8", fontWeight: 600 }}>
-              <td style={{ padding: 8, border: "1px solid #eee" }}>학생</td>
-              <td style={{ padding: 8, border: "1px solid #eee" }}>단원</td>
-              <td style={{ padding: 8, border: "1px solid #eee" }}>날짜</td>
-              <td style={{ padding: 8, border: "1px solid #eee" }}>메모</td>
-            </tr>
-          </thead>
-          <tbody>
-            {pagedList.length === 0 ? (
-              <tr>
-                <td colSpan={4} style={{ color: "#888", padding: 12, textAlign: "center" }}>
-                  기록 없음
-                </td>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: "#f3f4f8", fontWeight: 600 }}>
+                <td style={{ padding: 8, border: "1px solid #eee" }}>학생</td>
+                <td style={{ padding: 8, border: "1px solid #eee" }}>단원</td>
+                <td style={{ padding: 8, border: "1px solid #eee" }}>날짜</td>
+                <td style={{ padding: 8, border: "1px solid #eee" }}>메모</td>
               </tr>
-            ) : (
-              pagedList.map((p, idx) => (
-                <tr key={p._id || p.id || idx}>
-                  <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
-                    {getStudentName(p.userId)}
-                  </td>
-                  <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
-                    {getChapterName(p.chapterId)}
-                  </td>
-                  <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
-                    {p.date}
-                  </td>
-                  <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
-                    {p.memo}
+            </thead>
+            <tbody>
+              {pagedList.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ color: "#888", padding: 12, textAlign: "center" }}>
+                    기록 없음
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-        {/* 페이지네이션 버튼 */}
-        {totalPages > 1 && (
-          <div style={{ margin: "13px 0 0 0", textAlign: "center" }}>
-            {Array.from({ length: totalPages }).map((_, i) => (
-              <button
-                key={i + 1}
-                onClick={() => setPage(i + 1)}
-                style={{
-                  margin: 2,
-                  padding: "5px 13px",
-                  borderRadius: 7,
-                  border: "none",
-                  background: i + 1 === page ? "#226ad6" : "#eee",
-                  color: i + 1 === page ? "#fff" : "#444",
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        )}
+              ) : (
+                pagedList.map((p, idx) => (
+                  <tr key={p._id || p.id || idx}>
+                    <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
+                      {getStudentName(p.userId)}
+                    </td>
+                    <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
+                      {getChapterName(p.chapterId)}
+                    </td>
+                    <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
+                      {p.date}
+                    </td>
+                    <td style={{ padding: 7, border: "1px solid #f1f1f1" }}>
+                      {p.memo}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          {/* 페이지네이션 버튼 */}
+          {totalPages > 1 && (
+            <div style={{ margin: "13px 0 0 0", textAlign: "center" }}>
+              {Array.from({ length: totalPages }).map((_, i) => (
+                <button
+                  key={i + 1}
+                  onClick={() => setPage(i + 1)}
+                  style={{
+                    margin: 2,
+                    padding: "5px 13px",
+                    borderRadius: 7,
+                    border: "none",
+                    background: i + 1 === page ? "#226ad6" : "#eee",
+                    color: i + 1 === page ? "#fff" : "#444",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

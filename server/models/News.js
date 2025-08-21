@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+
 const NewsSchema = new mongoose.Schema({
   title: { type: String, required: true },
   content: { type: String, required: true },
@@ -7,6 +8,12 @@ const NewsSchema = new mongoose.Schema({
     name: String,
     originalName: String
   }],
-  createdAt: { type: Date, default: Date.now }
+  createdAt: { type: Date, default: Date.now },
+  academyId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Academy',
+    required: true
+  }
 });
+
 module.exports = mongoose.model('News', NewsSchema);

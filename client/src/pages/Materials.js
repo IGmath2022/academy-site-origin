@@ -1,197 +1,185 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import axios from "axios";
-import { API_URL } from '../api';
+import { API_URL } from "../api";
+import { AcademyContext } from "../App";
 
 function Materials() {
-  const [list, setList] = useState([]);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const academy = useContext(AcademyContext);
+  const [materials, setMaterials] = useState([]);
   const [file, setFile] = useState(null);
-  const [refresh, setRefresh] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const token = localStorage.getItem("token");
   const role = localStorage.getItem("role");
 
+  const fetchMaterials = async () => {
+    if (!academy?._id) return;
+    try {
+      const res = await axios.get(`${API_URL}/api/materials/${academy._id}`, {
+        headers: { Authorization: token ? `Bearer ${token}` : "" },
+      });
+      setMaterials(res.data);
+    } catch {
+      setError("자료를 불러오지 못했습니다.");
+    }
+  };
+
   useEffect(() => {
-    axios.get(`${API_URL}/api/materials`).then(res => setList(res.data));
-  }, [refresh]);
+    fetchMaterials();
+  }, [academy]);
 
-  const handleSubmit = async (e) => {
+  const handleUpload = async (e) => {
     e.preventDefault();
-    const form = new FormData();
-    form.append("title", title);
-    form.append("description", description);
-    form.append("file", file);
+    if (!academy?._id || !file) return;
+    setLoading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
 
-    await axios.post(`${API_URL}/api/materials`, form, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-        Authorization: `Bearer ${token}`
-      }
-    });
-
-    setTitle("");
-    setDescription("");
-    setFile(null);
-    setRefresh(r => !r);
+      await axios.post(`${API_URL}/api/materials/${academy._id}`, form, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      setFile(null);
+      fetchMaterials();
+    } catch {
+      setError("업로드 실패");
+    }
+    setLoading(false);
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("정말 삭제하시겠습니까?")) return;
-    await axios.delete(`${API_URL}/api/materials/${id}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    setRefresh(r => !r);
+    if (!academy?._id) return;
+    if (!window.confirm("삭제하시겠습니까?")) return;
+    try {
+      await axios.delete(`${API_URL}/api/materials/${academy._id}/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchMaterials();
+    } catch {
+      setError("삭제 실패");
+    }
   };
 
-  const handleDownload = async (id) => {
-    const res = await axios.get(`${API_URL}/api/materials/download/${id}`);
-    window.location.href = res.data.url; // presigned URL 이동 (자동 다운로드)
+  const handleDownload = async (id, filename) => {
+    if (!academy?._id) return;
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/materials/${academy._id}/download/${id}`,
+        {
+          responseType: "blob",
+          headers: { Authorization: token ? `Bearer ${token}` : "" },
+        }
+      );
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setError("다운로드 실패");
+    }
   };
 
   return (
     <div
       className="container"
       style={{
-        maxWidth: 500,
+        maxWidth: 520,
         margin: "48px auto",
-        padding: "36px 4vw",
+        padding: "34px 5vw",
         background: "#fff",
         borderRadius: 16,
         boxShadow: "0 2px 18px #0001",
-        minHeight: 340,
       }}
     >
-      <h2 style={{ textAlign: "center", marginBottom: 30 }}>자료실</h2>
+      <h2 style={{ textAlign: "center", marginBottom: 20 }}>자료실</h2>
+      {error && (
+        <p style={{ color: "#e14", textAlign: "center" }}>{error}</p>
+      )}
 
+      {/* 관리자만 업로드 */}
       {role === "admin" && (
         <form
-          onSubmit={handleSubmit}
-          style={{
-            marginBottom: 28,
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 10,
-            alignItems: "center"
-          }}
+          onSubmit={handleUpload}
+          style={{ marginBottom: 20, textAlign: "center" }}
         >
           <input
-            placeholder="제목"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            required
-            style={{
-              flex: 1,
-              minWidth: 110,
-              maxWidth: 180,
-              padding: "10px 8px",
-              fontSize: 15,
-              borderRadius: 7,
-              border: "1px solid #eee"
-            }}
-          />
-          <input
-            placeholder="설명"
-            value={description}
-            onChange={e => setDescription(e.target.value)}
-            style={{
-              flex: 2,
-              minWidth: 120,
-              maxWidth: 200,
-              padding: "10px 8px",
-              fontSize: 15,
-              borderRadius: 7,
-              border: "1px solid #eee"
-            }}
-          />
-          <input
             type="file"
-            onChange={e => setFile(e.target.files[0])}
-            required
-            style={{
-              flex: 1,
-              minWidth: 120,
-              fontSize: 15
-            }}
+            onChange={(e) => setFile(e.target.files[0])}
+            style={{ marginBottom: 10 }}
           />
           <button
             type="submit"
+            disabled={loading}
             style={{
-              padding: "10px 22px",
-              fontSize: 15,
-              borderRadius: 7,
-              border: "none",
-              background: "#2d4373",
+              padding: "8px 18px",
+              background: "#226ad6",
               color: "#fff",
-              fontWeight: "bold",
-              cursor: "pointer"
+              border: "none",
+              borderRadius: 8,
+              cursor: "pointer",
             }}
           >
-            업로드
+            {loading ? "업로드 중..." : "업로드"}
           </button>
         </form>
       )}
 
-      <ul style={{
-        padding: 0,
-        listStyle: "none",
-        margin: 0,
-        width: "100%"
-      }}>
-        {list.map(item => (
-          <li key={item._id} style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            borderBottom: "1px solid #eee",
-            padding: "16px 0"
-          }}>
-            <div style={{ flex: 3, minWidth: 160 }}>
-              <b>{item.title}</b>
-              <span style={{ color: "#888", fontSize: 14, marginLeft: 6 }}>
-                {item.description}
-              </span>
-            </div>
-            <button
-              onClick={() => handleDownload(item._id)}
-              style={{
-                marginLeft: 16,
-                fontSize: 15,
-                color: "#226ad6",
-                textDecoration: "underline",
-                background: "none",
-                border: "none",
-                cursor: "pointer"
-              }}
-            >
-              다운로드
-            </button>
-            {role === "admin" && (
+      <ul style={{ listStyle: "none", padding: 0 }}>
+        {materials.map((m) => (
+          <li
+            key={m._id}
+            style={{
+              marginBottom: 12,
+              padding: "10px 12px",
+              border: "1px solid #eee",
+              borderRadius: 8,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span>{m.originalName || m.filename}</span>
+            <div>
               <button
+                onClick={() => handleDownload(m._id, m.originalName)}
                 style={{
-                  marginLeft: 10,
-                  padding: "6px 12px",
-                  fontSize: 14,
-                  borderRadius: 6,
+                  marginRight: 8,
+                  background: "#4a7",
+                  color: "#fff",
                   border: "none",
-                  background: "#eee",
-                  color: "#444",
-                  cursor: "pointer"
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  cursor: "pointer",
                 }}
-                onClick={() => handleDelete(item._id)}
               >
-                삭제
+                다운로드
               </button>
-            )}
+              {role === "admin" && (
+                <button
+                  onClick={() => handleDelete(m._id)}
+                  style={{
+                    background: "#e33",
+                    color: "#fff",
+                    border: "none",
+                    padding: "6px 12px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                  }}
+                >
+                  삭제
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
-
-      {list.length === 0 && (
-        <div style={{ color: "#888", textAlign: "center", marginTop: 32 }}>
-          자료가 없습니다.
-        </div>
-      )}
     </div>
   );
 }

@@ -9,20 +9,21 @@ const upload = multer({ storage: multer.memoryStorage() });
 // Cloudflare R2 설정
 const s3 = new S3Client({
   region: 'auto',
-  endpoint: process.env.R2_ENDPOINT, 
+  endpoint: process.env.R2_ENDPOINT,
   credentials: {
     accessKeyId: process.env.R2_ACCESS_KEY_ID,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
   },
 });
 
-// 배너 이미지 업로드
+// 📌 학원별 배너 이미지 업로드
 router.post('/upload', isAdmin, upload.single('file'), async (req, res) => {
   try {
     const file = req.file;
     if (!file) return res.status(400).json({ message: "파일 없음" });
 
-    const key = `banners/${Date.now()}_${file.originalname}`;
+    // ✅ 학원별 디렉토리에 저장
+    const key = `banners/${req.user.academyId}/${Date.now()}_${file.originalname}`;
     const params = {
       Bucket: process.env.R2_BUCKET,
       Key: key,

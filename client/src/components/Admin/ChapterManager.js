@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
 import axios from "axios";
-import { API_URL } from '../../api';
+import { API_URL } from "../../api";
+import { AcademyContext } from "../../App";
 
 function ChapterManager({ subject, onChapterListChange }) {
+  const academy = useContext(AcademyContext);
   const [chapters, setChapters] = useState([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -13,24 +15,33 @@ function ChapterManager({ subject, onChapterListChange }) {
 
   // 단원 목록 불러오기
   useEffect(() => {
-    if (subject) fetchChapters();
+    if (academy?._id && subject) fetchChapters();
     // eslint-disable-next-line
-  }, [subject]);
+  }, [subject, academy]);
 
   const fetchChapters = async () => {
     if (!subject?._id) return;
-    const res = await axios.get(
-      `${API_URL}/api/chapters/subject/${subject._id}`
-    );
-    setChapters(res.data);
-    if (typeof onChapterListChange === "function") onChapterListChange(res.data);
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/chapters/${academy._id}/subject/${subject._id}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setChapters(res.data);
+      if (typeof onChapterListChange === "function")
+        onChapterListChange(res.data);
+    } catch (err) {
+      console.error(err);
+      alert("단원 불러오기 실패");
+    }
   };
 
   // 유튜브 주소 변환 함수
   function toEmbedUrl(url) {
     const shortMatch = url.match(/^https:\/\/youtu\.be\/([a-zA-Z0-9_-]+)/);
     if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
-    const watchMatch = url.match(/^https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]+)/);
+    const watchMatch = url.match(
+      /^https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]+)/
+    );
     if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}`;
     return url;
   }
@@ -40,24 +51,29 @@ function ChapterManager({ subject, onChapterListChange }) {
     e.preventDefault();
     const embedUrl = toEmbedUrl(videoUrl);
 
-    if (editingId) {
-      await axios.put(
-        `${API_URL}/api/chapters/${editingId}`,
-        { name, description, video_url: embedUrl },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-    } else {
-      await axios.post(
-        `${API_URL}/api/chapters/subject/${subject._id}`,
-        { name, description, video_url: embedUrl },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+    try {
+      if (editingId) {
+        await axios.put(
+          `${API_URL}/api/chapters/${academy._id}/${editingId}`,
+          { name, description, video_url: embedUrl },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      } else {
+        await axios.post(
+          `${API_URL}/api/chapters/${academy._id}/subject/${subject._id}`,
+          { name, description, video_url: embedUrl },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      }
+      setName("");
+      setDescription("");
+      setVideoUrl("");
+      setEditingId(null);
+      fetchChapters();
+    } catch (err) {
+      console.error(err);
+      alert("단원 저장 실패");
     }
-    setName("");
-    setDescription("");
-    setVideoUrl("");
-    setEditingId(null);
-    fetchChapters();
   };
 
   // 수정모드 진입
@@ -71,10 +87,15 @@ function ChapterManager({ subject, onChapterListChange }) {
   // 삭제
   const handleDelete = async (id) => {
     if (!window.confirm("정말 삭제하시겠습니까?")) return;
-    await axios.delete(`${API_URL}/api/chapters/${id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    fetchChapters();
+    try {
+      await axios.delete(`${API_URL}/api/chapters/${academy._id}/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchChapters();
+    } catch (err) {
+      console.error(err);
+      alert("삭제 실패");
+    }
   };
 
   return (
@@ -92,7 +113,9 @@ function ChapterManager({ subject, onChapterListChange }) {
         marginBottom: 22,
       }}
     >
-      <h4 style={{ marginTop: 0, marginBottom: 18, fontSize: 17 }}>단원(강의) 관리</h4>
+      <h4 style={{ marginTop: 0, marginBottom: 18, fontSize: 17 }}>
+        단원(강의) 관리
+      </h4>
       <form
         onSubmit={handleSubmit}
         style={{

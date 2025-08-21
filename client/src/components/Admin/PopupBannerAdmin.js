@@ -1,59 +1,63 @@
-import React, { useEffect, useState } from "react";
-import axios from "axios";
-import { API_URL } from '../../api';
+import React, { useContext, useState, useEffect } from "react";
+import api from "../../api";
+import { AcademyContext } from "../../App";
 
 const MAX_BANNERS = 3;
 
 function PopupBannerAdmin() {
+  const academy = useContext(AcademyContext);
   const [banners, setBanners] = useState(
-    Array.from({ length: MAX_BANNERS }, () => ({
-      text: "", on: false, img: "", file: null
-    }))
+    Array.from({ length: MAX_BANNERS }, () => ({ text: "", on: false, img: "", file: null }))
   );
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    async function fetchAll() {
-      const arr = [];
-      for (let i = 1; i <= MAX_BANNERS; ++i) {
-        const [text, on, img] = await Promise.all([
-          axios.get(`${API_URL}/api/settings/banner${i}_text`).then(r => r.data?.value || "").catch(()=> ""),
-          axios.get(`${API_URL}/api/settings/banner${i}_on`).then(r => r.data?.value === "true").catch(()=> false),
-          axios.get(`${API_URL}/api/settings/banner${i}_img`).then(r => r.data?.value || "").catch(()=> ""),
-        ]);
-        arr.push({ text, on, img, file: null });
-      }
-      setBanners(arr);
+    if (academy?.settings?.banners) {
+      const init = academy.settings.banners.map(b => ({ ...b, file: null }));
+      setBanners([...init, ...Array.from({ length: MAX_BANNERS - init.length }, () => ({ text: "", on: false, img: "", file: null }))]);
     }
-    fetchAll();
-  }, []);
+  }, [academy]);
 
   const handleChange = (idx, field, value) => {
     setBanners(b => b.map((v, i) => i === idx ? { ...v, [field]: value } : v));
   };
 
   const handleSave = async () => {
+    if (!academy) return;
     setSaving(true);
-    for (let i = 0; i < MAX_BANNERS; ++i) {
-      await axios.post(`${API_URL}/api/settings`, { key: `banner${i+1}_text`, value: banners[i].text });
-      await axios.post(`${API_URL}/api/settings`, { key: `banner${i+1}_on`, value: String(banners[i].on) });
+    try {
+      const newBanners = [...banners];
 
-      if (banners[i].file) {
-        const form = new FormData();
-        form.append("file", banners[i].file);
+      // 업로드 처리
+      for (let i = 0; i < MAX_BANNERS; ++i) {
+        if (newBanners[i].file) {
+          const form = new FormData();
+          form.append("file", newBanners[i].file);
 
-        const res = await axios.post(`${API_URL}/api/files/upload`, form, { 
-          headers: { "Content-Type": "multipart/form-data" } 
-        });
+          const res = await api.post("/files/upload", form, {
+            headers: { "Content-Type": "multipart/form-data" }
+          });
 
-        if (res.data?.url) {
-          // 🔹 여기서 전체 URL 저장
-          await axios.post(`${API_URL}/api/settings`, { key: `banner${i+1}_img`, value: res.data.url });
+          if (res.data?.url) {
+            newBanners[i].img = res.data.url;
+          }
+          newBanners[i].file = null;
         }
       }
+
+      // 학원 settings 업데이트
+      await api.put(`/academy/${academy._id}/settings`, {
+        settings: { ...academy.settings, banners: newBanners }
+      });
+
+      alert("배너 설정이 저장되었습니다.");
+      window.location.reload();
+    } catch (err) {
+      console.error(err);
+      alert("저장 실패");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-    window.location.reload();
   };
 
   return (
@@ -61,14 +65,14 @@ function PopupBannerAdmin() {
       <h3 style={{ marginTop: 0 }}>팝업 배너 관리</h3>
       {banners.map((b, i) =>
         <div key={i} style={{ marginBottom: 18, border: "1px solid #eee", padding: 12, borderRadius: 8 }}>
-          <b>배너 #{i+1}</b>
+          <b>배너 #{i + 1}</b>
           <label style={{ display: "block", marginTop: 8 }}>
             <input
               type="checkbox"
               checked={b.on}
               onChange={e => handleChange(i, "on", e.target.checked)}
               style={{ marginRight: 6 }}
-            />  
+            />
             활성화
           </label>
           <input
@@ -97,7 +101,16 @@ function PopupBannerAdmin() {
       )}
       <button
         onClick={handleSave}
-        style={{ marginTop: 12, fontWeight: 600, padding: "7px 24px", fontSize: 16, borderRadius: 7, background: "#fee500", border: "none", color: "#222" }}
+        style={{
+          marginTop: 12,
+          fontWeight: 600,
+          padding: "7px 24px",
+          fontSize: 16,
+          borderRadius: 7,
+          background: "#fee500",
+          border: "none",
+          color: "#222"
+        }}
         disabled={saving}
       >
         {saving ? "저장중..." : "모든 배너 저장"}

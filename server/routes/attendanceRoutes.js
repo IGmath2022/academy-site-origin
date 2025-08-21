@@ -3,37 +3,36 @@ const router = express.Router();
 const Attendance = require('../models/Attendance');
 const User = require('../models/User');
 const { sendAlimtalk } = require('../utils/alimtalk');
+const { isAuthenticated } = require('../middleware/auth');
 const moment = require('moment-timezone');
 
 // ✅ 상태 검증 함수 (시간 제한 제거)
-async function canCheck(userId, type) {
+async function canCheck(userId, type, academyId) {
   const now = moment().tz('Asia/Seoul');
   const today = now.format('YYYY-MM-DD');
 
-  const lastRec = await Attendance.findOne({ userId, date: today })
+  const lastRec = await Attendance.findOne({ userId, date: today, academyId })
     .sort({ time: -1 })
     .lean();
 
   if (!lastRec) return { ok: true };
 
-  // 동일 상태는 처리 불가
   if (lastRec.type === type) {
     return { ok: false, reason: '이미 같은 상태 처리됨' };
   }
-
-  // 반대 상태는 언제든 가능
   return { ok: true };
 }
 
 // 1) 핸드폰 뒷자리로 학생리스트 조회
-router.post('/find-students', async (req, res) => {
+router.post('/find-students', isAuthenticated, async (req, res) => {
   const { phoneTail } = req.body;
   if (!phoneTail || phoneTail.length < 4)
     return res.status(400).json({ message: '핸드폰 뒷4자리를 입력하세요.' });
 
   const users = await User.find({
     parentPhone: { $regex: phoneTail + '$' },
-    active: true
+    active: true,
+    academyId: req.user.academyId
   }).select('_id name parentPhone');
 
   if (!users.length) return res.status(404).json({ message: '학생 없음' });
@@ -41,21 +40,21 @@ router.post('/find-students', async (req, res) => {
 });
 
 // 2) 등원 전용
-router.post('/check-in', async (req, res) => {
+router.post('/check-in', isAuthenticated, async (req, res) => {
   const { userId } = req.body;
   if (!userId) return res.status(400).json({ message: '학생을 선택하세요.' });
 
-  const student = await User.findById(userId);
+  const student = await User.findOne({ _id: userId, academyId: req.user.academyId });
   if (!student) return res.status(404).json({ message: '학생 없음' });
 
-  const check = await canCheck(userId, 'IN');
+  const check = await canCheck(userId, 'IN', req.user.academyId);
   if (!check.ok) return res.status(409).json({ message: check.reason });
 
   const now = moment().tz('Asia/Seoul');
   const today = now.format('YYYY-MM-DD');
   const time = now.format('HH:mm:ss');
 
-  await Attendance.create({ userId, date: today, type: 'IN', time, auto: false, notified: false });
+  await Attendance.create({ userId, date: today, type: 'IN', time, auto: false, notified: false, academyId: req.user.academyId });
 
   await sendAlimtalk(student.parentPhone, 'UB_0082', {
     name: student.name,
@@ -68,21 +67,21 @@ router.post('/check-in', async (req, res) => {
 });
 
 // 3) 하원 전용
-router.post('/check-out', async (req, res) => {
+router.post('/check-out', isAuthenticated, async (req, res) => {
   const { userId } = req.body;
   if (!userId) return res.status(400).json({ message: '학생을 선택하세요.' });
 
-  const student = await User.findById(userId);
+  const student = await User.findOne({ _id: userId, academyId: req.user.academyId });
   if (!student) return res.status(404).json({ message: '학생 없음' });
 
-  const check = await canCheck(userId, 'OUT');
+  const check = await canCheck(userId, 'OUT', req.user.academyId);
   if (!check.ok) return res.status(409).json({ message: check.reason });
 
   const now = moment().tz('Asia/Seoul');
   const today = now.format('YYYY-MM-DD');
   const time = now.format('HH:mm:ss');
 
-  await Attendance.create({ userId, date: today, type: 'OUT', time, auto: false, notified: false });
+  await Attendance.create({ userId, date: today, type: 'OUT', time, auto: false, notified: false, academyId: req.user.academyId });
 
   await sendAlimtalk(student.parentPhone, 'UB_0082', {
     name: student.name,
@@ -94,47 +93,47 @@ router.post('/check-out', async (req, res) => {
   res.json({ status: 'OUT', message: '하원 처리되었습니다.' });
 });
 
-// 4) 자동 하원처리(22:30)
-router.post('/auto-leave', async (req, res) => {
+// 4) 자동 하원처리
+router.post('/auto-leave', isAuthenticated, async (req, res) => {
   const now = moment().tz('Asia/Seoul');
   const today = now.format('YYYY-MM-DD');
-  const studentsIn = await Attendance.find({ date: today, type: 'IN' });
+  const studentsIn = await Attendance.find({ date: today, type: 'IN', academyId: req.user.academyId });
 
   const result = [];
   for (const rec of studentsIn) {
-    const outRec = await Attendance.findOne({ userId: rec.userId, date: today, type: 'OUT' });
+    const outRec = await Attendance.findOne({ userId: rec.userId, date: today, type: 'OUT', academyId: req.user.academyId });
     if (!outRec) {
-      const student = await User.findById(rec.userId);
+      const student = await User.findOne({ _id: rec.userId, academyId: req.user.academyId });
+      if (!student) continue;
+
       await Attendance.create({
         userId: rec.userId,
         date: today,
         type: 'OUT',
         time: now.format('HH:mm:ss'),
         auto: true,
-        notified: false
+        notified: false,
+        academyId: req.user.academyId
       });
-      await sendAlimtalk(
-        student.parentPhone,
-        'UB_0082',
-        {
-          name: student.name,
-          type: '하원',
-          time: now.format('HH:mm'),
-          automsg: '자동 하원 처리되었습니다.'
-        }
-      );
+
+      await sendAlimtalk(student.parentPhone, 'UB_0082', {
+        name: student.name,
+        type: '하원',
+        time: now.format('HH:mm'),
+        automsg: '자동 하원 처리되었습니다.'
+      });
       result.push(student.name);
     }
   }
   res.json({ message: `${result.length}명 자동 하원 처리`, students: result });
 });
 
-// 5) 날짜별 출결 (날짜별 등/하원)
-router.get('/by-date', async (req, res) => {
+// 5) 날짜별 출결
+router.get('/by-date', isAuthenticated, async (req, res) => {
   const { date } = req.query;
   if (!date) return res.status(400).json({ message: "날짜 필요" });
 
-  const data = await Attendance.find({ date }).populate('userId').lean();
+  const data = await Attendance.find({ date, academyId: req.user.academyId }).populate('userId').lean();
 
   const map = {};
   data.forEach(a => {
@@ -154,12 +153,12 @@ router.get('/by-date', async (req, res) => {
 });
 
 // 6) 학생별 월별 출결
-router.get('/by-student', async (req, res) => {
+router.get('/by-student', isAuthenticated, async (req, res) => {
   const { userId, month } = req.query;
   if (!userId || !month) return res.status(400).json({ message: "userId, month 필요" });
 
   const re = new RegExp(`^${month}-\\d{2}$`);
-  const data = await Attendance.find({ userId, date: re }).lean();
+  const data = await Attendance.find({ userId, date: re, academyId: req.user.academyId }).lean();
 
   const map = {};
   data.forEach(a => {

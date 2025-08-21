@@ -1,98 +1,111 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext } from "react";
+import { AcademyContext } from "../App";
+import { API_URL } from "../api";
 import Blog from "./Blog";
-import KakaoMap from "../components/KakaoMap";
-import PopupBanners from "../components/PopupBanners";
-import { API_URL } from '../api';
 
 function Main() {
+  const academy = useContext(AcademyContext);
   const [showBlog, setShowBlog] = useState(true);
+
+  // 블로그 노출 여부 (학원별)
   useEffect(() => {
-    fetch(`${API_URL}/api/settings/blog_show`)
-      .then(res => res.json())
-      .then(data => setShowBlog(data.show));
-  }, []);
+    if (!academy?._id) return;
+    fetch(`${API_URL}/api/settings/${academy._id}/blog_show`)
+      .then((res) => res.json())
+      .then((data) => setShowBlog(data.show))
+      .catch(() => setShowBlog(false));
+  }, [academy]);
+
+  if (!academy) {
+    return (
+      <div
+        style={{
+          maxWidth: 640,
+          margin: "60px auto",
+          textAlign: "center",
+          color: "#888",
+        }}
+      >
+        학원 정보를 불러올 수 없습니다.
+      </div>
+    );
+  }
 
   return (
     <div
       className="container"
       style={{
-        maxWidth: 420,
+        maxWidth: 640,
         margin: "48px auto",
-        padding: "32px 5vw",
+        padding: "32px 6vw",
         background: "#fff",
-        borderRadius: 18,
+        borderRadius: 16,
         boxShadow: "0 2px 18px #0001",
-        minHeight: 420,
       }}
     >
-      <PopupBanners />
-      <header style={{ textAlign: "center", marginBottom: 38 }}>
-        <h1 style={{ fontSize: 32, marginBottom: 10, letterSpacing: "-1px" }}>IG수학학원</h1>
-        <p style={{ color: "#456", fontSize: 16, margin: 0, marginTop: 4 }}>
-          학생의 꿈과 성장을 함께하는<br />개별맞춤 수학 전문 학원
-        </p>
-      </header>
+      {/* 학원명 / 로고 */}
+      <h1 style={{ textAlign: "center", marginBottom: 24 }}>
+        {academy.logo && (
+          <img
+            src={academy.logo}
+            alt="학원 로고"
+            style={{ height: 50, marginRight: 12, verticalAlign: "middle" }}
+          />
+        )}
+        {academy.name}
+      </h1>
 
-      <section style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 20, marginBottom: 8 }}>학원 소개</h2>
-        <p style={{ lineHeight: 1.7, color: "#333" }}>
-          IG수학학원은 학생 한 명, 한 명의 실력과 진로에 맞춘 맞춤형 커리큘럼으로
-          수학 실력은 물론 자기주도 학습 역량까지 함께 키워나갑니다.
-        </p>
-      </section>
-
-      <section style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 20, marginBottom: 8 }}>위치 안내</h2>
-        <p style={{ color: "#444" }}>
-          서울특별시 강남구 삼성로64길-5 2층 204호 IG수학<br />
-        </p>
-        <div>
-  <KakaoMap /> {/* 지도 컴포넌트는 <p> 바깥에서! */}
-</div>
-      </section>
-
-      <section style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 20, marginBottom: 8 }}>강사진 소개</h2>
-        <ul style={{ paddingLeft: 18, color: "#333", margin: 0 }}>
-          <li style={{ marginBottom: 7 }}>송인규 원장: 성균관대 수학과, 10년 경력</li>
-          {/* 추가 강사진 원하면 여기에 */}
-        </ul>
-      </section>
-
-      <section style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 20, marginBottom: 8 }}>커리큘럼·시간표 요약</h2>
-        <ul style={{ paddingLeft: 18, color: "#333", margin: 0 }}>
-          <li style={{ marginBottom: 6 }}>초등부: 평일 15:00~22:00, 토 10:00~17:00</li>
-          <li style={{ marginBottom: 6 }}>중고등부: 평일 16:00~22:00, 토 10:00~17:00</li>
-          <li style={{ marginBottom: 6 }}>여름,겨울방학: 평일 11:00~20:00, 토 10:00~17:00</li>
-        </ul>
-      </section>
-      {showBlog && <Blog limit={3}/>}
-
-      <footer style={{ textAlign: "center", marginTop: 42, color: "#666" }}>
-        <p style={{ fontSize: 15, marginBottom: 10 }}>문의: 02-563-2925</p>
-        <a
-          href="https://pf.kakao.com/_dSHvxj"
-          target="_blank"
-          rel="noopener noreferrer"
+      {/* 소개글 */}
+      {academy.description && (
+        <p
           style={{
-            display: "inline-block",
-            background: "#FEE500",
-            color: "#181600",
-            fontWeight: "bold",
-            padding: "13px 0",
-            width: "98%",
-            borderRadius: 20,
-            textDecoration: "none",
-            marginTop: 8,
-            boxShadow: "0 2px 8px rgba(0,0,0,0.07)",
-            fontSize: 17,
-            letterSpacing: "-0.5px"
+            fontSize: 16,
+            lineHeight: 1.6,
+            marginBottom: 28,
+            textAlign: "center",
           }}
         >
-          카카오톡 1:1 문의 바로가기
-        </a>
-      </footer>
+          {academy.description}
+        </p>
+      )}
+
+      {/* 주소 */}
+      {academy.address && (
+        <p style={{ marginBottom: 20, fontSize: 15 }}>
+          <b>주소:</b> {academy.address}
+        </p>
+      )}
+
+      {/* 강사진 */}
+      {academy.teachers?.length > 0 && (
+        <div style={{ marginBottom: 28 }}>
+          <h3>강사진</h3>
+          <ul style={{ marginTop: 10, paddingLeft: 18 }}>
+            {academy.teachers.map((t, idx) => (
+              <li key={idx}>
+                {t.name} ({t.subject})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 학원 시간표 */}
+      {academy.schedule?.length > 0 && (
+        <div style={{ marginBottom: 28 }}>
+          <h3>시간표</h3>
+          <ul style={{ marginTop: 10, paddingLeft: 18 }}>
+            {academy.schedule.map((s, idx) => (
+              <li key={idx}>
+                {s.day} - {s.time} ({s.subject})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 블로그 */}
+      {showBlog && <Blog limit={5} />}
     </div>
   );
 }
